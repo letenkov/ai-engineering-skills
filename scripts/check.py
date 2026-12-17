@@ -1,0 +1,64 @@
+"""Validate the repository's restricted frontmatter format and score CLI."""
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+CLI = ROOT / "skills/llm-evaluation/scripts/score.py"
+
+
+class Checks(unittest.TestCase):
+    def test_catalog(self):
+        catalog = (ROOT / "README.md").read_text(encoding="utf-8")
+        names = {p.name for p in (ROOT / "skills").iterdir() if p.is_dir()}
+        self.assertTrue(names)
+        self.assertEqual(names, set(re.findall(r"\(skills/([^/]+)/SKILL.md\)", catalog)))
+        descriptions = set()
+        for name in sorted(names):
+            with self.subTest(name=name):
+                self.assertRegex(name, r"^[a-z0-9]+(-[a-z0-9]+)*$")
+                self.assertLess(len(name), 64)
+                data = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+                start, title, description, end, body = data.split("\n", 4)
+                self.assertEqual((start, title, end), ("---", "name: " + name, "---"))
+                self.assertTrue(description.startswith("description: "))
+                desc = json.loads(description[len("description: "):])
+                self.assertTrue(desc.strip() and body.strip())
+                self.assertNotIn(desc, descriptions)
+                descriptions.add(desc)
+        print(f"Validated {len(names)} skills")
+
+    def run_score(self, gold, predictions, code=0):
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b = Path(tmp) / "a.json", Path(tmp) / "b.json"
+            a.write_text(gold, encoding="utf-8")
+            b.write_text(predictions, encoding="utf-8")
+            result = subprocess.run([sys.executable, CLI, a, b], capture_output=True, text=True)
+            self.assertEqual(result.returncode, code, result.stderr)
+            if code == 0:
+                return json.loads(result.stdout)
+
+    def test_example(self):
+        ex = ROOT / "examples"
+        result = self.run_score((ex / "gold.json").read_text(), (ex / "predicted.json").read_text())
+        self.assertEqual(result, dict(total=3, correct=1, answered=2, accuracy=1/3,
+                                      coverage=2/3, wrong=["decision-1"], missing=["decision-2"]))
+
+    def test_limits(self):
+        gold = '{"x":"yes"}'
+        self.assertEqual(self.run_score(gold, gold)["accuracy"], 1)
+        self.assertEqual(self.run_score(gold, "{}")["accuracy"], 0)
+
+    def test_invalid_inputs(self):
+        for bad in ['{"y":"yes"}', '{"x":"a","x":"b"}', '{"x":null}', '[]', '{', '{"x":" "}']:
+            with self.subTest(bad=bad):
+                self.run_score('{"x":"yes"}', bad, 2)
+        self.run_score('{}', '{}', 2)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
