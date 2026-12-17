@@ -32,6 +32,22 @@ class Checks(unittest.TestCase):
                 descriptions.add(desc)
         print(f"Validated {len(names)} skills")
 
+    def test_docs(self):
+        names = {p.parent.name for p in (ROOT / "skills").glob("*/SKILL.md")}
+        for path in ROOT.rglob("*.md"):
+            doc = path.read_text(encoding="utf-8")
+            for link in re.findall(r"\]\(([^)]+)\)", doc):
+                if link.startswith(("https://", "http://", "#")):
+                    continue
+                target = (path.parent / link.split("#")[0]).resolve()
+                self.assertTrue(target.is_relative_to(ROOT) and target.is_file(),
+                                f"{path}: broken link {link}")
+        cases = (ROOT / "examples/cases.md").read_text(encoding="utf-8")
+        prompts = re.findall(r"```text\n(.*?)\n```", cases, re.S)
+        self.assertTrue(prompts)
+        for text in ("\n".join(prompts), (ROOT / "templates/AGENTS.example.md").read_text(encoding="utf-8")):
+            self.assertEqual(set(re.findall(r"\$([a-z][a-z0-9-]*)", text)), names)
+
     def run_score(self, gold, predictions, code=0):
         with tempfile.TemporaryDirectory() as tmp:
             a, b = Path(tmp) / "a.json", Path(tmp) / "b.json"
