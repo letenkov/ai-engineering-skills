@@ -11,6 +11,12 @@
 | Эталонные данные и регрессии | $llm-evaluation |
 | Тесты сервиса и PostgreSQL | $maven-testing, $testcontainers-postgresql |
 | Проверка релиза и отката | $production-readiness-review |
+| Входные проверки и границы доверия | $llm-input-guardrails |
+| Выходные проверки, отказ и streaming | $llm-output-guardrails |
+| Проверка достоверности и источников | $llm-grounding-validation |
+| Диагностика галлюцинаций и регрессий | $llm-hallucination-detection |
+| Авторизация и безопасные побочные эффекты | $llm-tool-safety |
+| Порядок Spring AI Advisors и тесты | $spring-ai-advisors |
 
 Сохраняй финансовые расчёты в детерминированном коде. Перед передачей данных модели проверяй доступ пользователя. Валидируй ответ до записи. Для миграций учитывай обновление заполненной базы и совместимость при откате.
 
