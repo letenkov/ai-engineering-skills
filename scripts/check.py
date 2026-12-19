@@ -17,6 +17,8 @@ class Checks(unittest.TestCase):
         names = {p.name for p in (ROOT / "skills").iterdir() if p.is_dir()}
         self.assertTrue(names)
         self.assertEqual(names, set(re.findall(r"\(skills/([^/]+)/SKILL.md\)", catalog)))
+        rows = re.findall(r"^\| \[([^]]+)\]\(skills/([^/]+)/SKILL\.md\)", catalog, re.M)
+        self.assertCountEqual(rows, [(name, name) for name in names])
         descriptions = set()
         for name in sorted(names):
             with self.subTest(name=name):
@@ -30,6 +32,10 @@ class Checks(unittest.TestCase):
                 self.assertTrue(desc.strip() and body.strip())
                 self.assertNotIn(desc, descriptions)
                 descriptions.add(desc)
+                instructions, heading, example = body.partition("## Контрольный пример\n")
+                self.assertRegex(instructions, r"(?m)^1\. [А-Яа-яЁё]")
+                self.assertTrue(heading and example.strip())
+                self.assertNotRegex(example, r"(?m)^## ")
         print(f"Validated {len(names)} skills")
 
     def test_docs(self):
@@ -45,8 +51,20 @@ class Checks(unittest.TestCase):
         cases = (ROOT / "examples/cases.md").read_text(encoding="utf-8")
         prompts = re.findall(r"```text\n(.*?)\n```", cases, re.S)
         self.assertTrue(prompts)
-        for text in ("\n".join(prompts), (ROOT / "templates/AGENTS.example.md").read_text(encoding="utf-8")):
-            self.assertEqual(set(re.findall(r"\$([a-z][a-z0-9-]*)", text)), names)
+        self.assertEqual(set(re.findall(r"\$([a-z][a-z0-9-]*)", "\n".join(prompts))), names)
+        template = (ROOT / "templates/AGENTS.example.md").read_text(encoding="utf-8")
+        self.assertCountEqual(re.findall(r"\$([a-z][a-z0-9-]*)", template), names)
+
+    def test_case_ids_and_prompts(self):
+        cases = (ROOT / "examples/cases.md").read_text(encoding="utf-8")
+        ids = set()
+        for section in re.split(r"^### ", cases, flags=re.M)[1:]:
+            case_id = section.split()[0]
+            self.assertRegex(case_id, r"^[A-Z]+-[0-9]+$")
+            self.assertNotIn(case_id, ids)
+            ids.add(case_id)
+            self.assertRegex(section, r"```text\n\$[a-z][a-z0-9-]*\b", case_id)
+        self.assertTrue(ids)
 
     def run_score(self, gold, predictions, code=0):
         with tempfile.TemporaryDirectory() as tmp:
